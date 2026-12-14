@@ -2,7 +2,7 @@
 #   python3 story.py verse "Фил 3:13-14" [--use=yv|db]   text from the database, checked against saved YouVersion data, and how it splits into Stories
 #   python3 story.py find "забывая заднее"          find an address by words
 #   python3 story.py photos "sunrise mountain mist" numbered contact sheet from Pixabay: .tmp/sheet.jpg
-#   python3 story.py render "Фил 3:13-14" <number> [--tone=warm|cool] [--date=YYYY-MM-DD] [--use=yv|db]
+#   python3 story.py render "Фил 3:13-14" <number> [--tone=warm|cool] [--photo=/path/to/own.jpg] [--date=YYYY-MM-DD] [--use=yv|db]
 #   python3 story.py check                          check the Instagram key, nothing is published
 #   python3 story.py publish YYYY-MM-DD             publish the pushed story.jpg to Instagram Stories
 # Keys are not in this repository: the cloud proxy adds the Instagram key, the Pixabay key is the environment variable PIXABAY_KEY.
@@ -302,7 +302,18 @@ def photos(query):
     print(json.dumps({"sheet": str(TMP / "sheet.jpg"), "list": str(TMP / "photos.json"), "photos": [{"n": i + 1, "tags": p.get("tags", "")} for i, p in enumerate(rows)]}, ensure_ascii=False))
 
 
-def fetch_photo(n):
+def fetch_photo(n, local=None):
+    if local:
+        import hashlib, shutil, pathlib
+        src = pathlib.Path(local)
+        if not src.is_file():
+            raise Stop(f"Photo file not found: {local}")
+        f = TMP / "photo.jpg"
+        shutil.copyfile(src, f)
+        h = hashlib.sha1(src.read_bytes()).hexdigest()[:12]
+        if any(v.get("photo_id") == "local-" + h for v in (json.loads(USED.read_text()) if USED.exists() else {}).values()):
+            raise Stop("This photo was already used")
+        return f, {"id": "local-" + h, "url": "provided by Kim", "author": "Kim"}
     rows = {r["n"]: r for r in json.loads((TMP / "photos.json").read_text())}
     if n not in rows:
         raise Stop(f"No photo number {n}. Run photos first.")
@@ -387,7 +398,7 @@ def chrome(args, doc):
                            "--allow-file-access-from-files", "--virtual-time-budget=4000", *args, f.as_uri()], capture_output=True, text=True, timeout=120)
 
 
-def render(ref, n, day, tone, use=None):
+def render(ref, n, day, tone, use=None, local=None):
     if D.date.fromisoformat(day).weekday() >= 5:
         raise Stop(f"{day} is not a weekday")
     folder = STORIES / day
@@ -396,7 +407,7 @@ def render(ref, n, day, tone, use=None):
         if old.get("permalink") or any(x.get("media_id") for x in old.get("parts", [])):
             raise Stop(f"Story for {day} is already published. It is not rebuilt.")
     label, text, parts = split(ref, use)
-    photo, info = fetch_photo(n)
+    photo, info = fetch_photo(n, local)
     size = Image.open(photo).size
     if size[0] < MIN_W or size[1] < MIN_H or size[1] <= size[0]:
         raise Stop(f"Photo is too small or not vertical: {size}")
@@ -479,7 +490,7 @@ def main():
     elif a[0] == "photos":
         photos(a[1])
     elif a[0] == "render":
-        render(a[1], int(a[2]), day, opt.get("tone", "warm"), opt.get("use"))
+        render(a[1], int(a[2]) if a[2].isdigit() else 0, day, opt.get("tone", "warm"), opt.get("use"), opt.get("photo"))
     elif a[0] == "publish":
         publish(a[1])
     else:
