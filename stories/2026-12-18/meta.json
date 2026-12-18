@@ -11,10 +11,10 @@
   "at": "2026-12-18T09:00",
   "source": "met.no"
  },
- "photo": "https://pixabay.com/photos/tree-sunset-beautiful-heaven-76893/",
- "photo_id": 76893,
- "author": "geralt",
- "tone": "warm",
+ "photo": "provided by Kim",
+ "photo_id": "local-9e1203e569c8",
+ "author": "Kim",
+ "tone": "cool",
  "parts": [
   {
    "file": "story.jpg",
